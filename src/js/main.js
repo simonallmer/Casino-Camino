@@ -206,7 +206,7 @@ const STOPS = [
           : `Each dawn the house tops your purse up to ${DAILY_STAKE}. Anything you win above that is yours to keep. What you lose stays lost until morning.`}</p>
         ${ledger ? `<ul class="ledger">${ledger}</ul>` : ''}
         <p class="nudge">Touch Monsieur Bellamy, behind the desk, to speak with him.</p>
-        <div class="actions"><button class="btn" data-go="${S.casino}">To the casino floor</button></div>`;
+        <div class="actions wrap"><button class="btn" data-go="${S.casino}">To the casino floor</button><button class="btn ghost" data-go="${S.coins}">To the coin desk</button></div>`;
     },
   },
   {
