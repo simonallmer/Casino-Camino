@@ -113,6 +113,9 @@ body.dimming .wash { opacity: 1 !important; transition: opacity .3s; }
   outline: none; transition: border-color .2s;
 }
 .gb-field input:focus { border-color: var(--gold); }
+.gb-field .gb-at { position: relative; margin: 0; letter-spacing: 0; text-transform: none; }
+.gb-at i { position: absolute; left: 13px; top: 0; line-height: 44px; font-family: var(--serif); font-style: normal; font-size: 19px; color: var(--gold); pointer-events: none; }
+.gb-at input { padding-left: 35px; }
 .gb-field input:-webkit-autofill { -webkit-text-fill-color: var(--ink); -webkit-box-shadow: 0 0 0 100px var(--paper) inset; }
 .gb-field small { display: block; margin-top: 5px; font-size: 14px; font-style: italic; color: var(--ink-3); }
 .gb-email { margin: 14px 0 0; font-family: var(--sans); font-size: 13px; letter-spacing: 0.04em; color: var(--ink-3); overflow-wrap: anywhere; }

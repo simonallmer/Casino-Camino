@@ -29,7 +29,7 @@ function set(next) {
 }
 
 export const account = {
-  get name() { return state.status === 'in' ? state.username : null; },
+  get name() { return state.status === 'in' ? `@${state.username}` : null; },
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 };
 
@@ -144,7 +144,8 @@ if (open) {
 
   const field = (name, label, attrs, hint = '') => `
     <label class="gb-field"><span>${label}</span><input name="${name}" required ${attrs}>${hint ? `<small>${hint}</small>` : ''}</label>`;
-  const nameField = field('username', 'Username', 'type="text" autocomplete="nickname" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="20"', '3 to 20 letters, numbers or underscores');
+  const nameField = `
+    <label class="gb-field"><span>Username</span><span class="gb-at"><i aria-hidden="true">@</i><input name="username" required type="text" autocomplete="nickname" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="21"></span><small>3 to 20 letters, numbers or underscores</small></label>`;
   const emailField = field('email', 'Email', 'type="email" autocomplete="username" autocapitalize="none" spellcheck="false"');
 
   const PAGES = {
@@ -179,7 +180,7 @@ if (open) {
         <div class="gb-foot">${p.foot}</div>
       </form>`;
     if (page === 'me') {
-      book.querySelector('h2').textContent = state.username;
+      book.querySelector('h2').textContent = account.name;
       book.querySelector('.gb-email').textContent = state.email || '';
     }
   }
@@ -196,10 +197,10 @@ if (open) {
   const pageFor = () => state.status === 'in' ? 'me' : state.status === 'unnamed' ? 'name' : 'join';
 
   function render() {
-    const label = state.status === 'in' ? state.username : state.status === 'unnamed' ? 'Your name' : 'Sign in';
+    const label = state.status === 'in' ? account.name : state.status === 'unnamed' ? 'Your name' : 'Sign in';
     btn.querySelector('span').textContent = label;
     btn.classList.toggle('known', state.status === 'in');
-    btn.title = state.status === 'in' ? `Signed in as ${state.username}` : 'Sign in or create an account';
+    btn.title = state.status === 'in' ? `Signed in as ${account.name}` : 'Sign in or create an account';
     btn.setAttribute('aria-label', btn.title);
     if (book.open && !busy && (page === 'me') !== (state.status === 'in')) { page = pageFor(); draw(); }
     else if (book.open && page === 'me') draw();
@@ -234,7 +235,7 @@ if (open) {
     e.preventDefault();
     if (busy) return;
     const form = e.target, val = n => form.elements[n]?.value ?? '';
-    const name = val('username').trim(), email = val('email').trim(), password = val('password');
+    const name = val('username').trim().replace(/^@/, ''), email = val('email').trim(), password = val('password');
     const error = book.querySelector('.gb-error'), go = book.querySelector('.gb-go');
     if (!go) return;
     error.textContent = '';
