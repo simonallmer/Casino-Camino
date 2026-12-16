@@ -21,6 +21,7 @@ import { ZOETROPE, DOOR_Z, HALL, WING, THEATER, LIFT, ROOM, ROOF, RACK, SOFA, GA
 import { worldCanvas, loadLand, lonLatToVec } from './coins/world.js';
 import { buildCoin, matcapMaterials, COIN_R } from './coins/coin.js';
 import { createZoetrope } from './zoetrope.js';
+import { WC, SPECTATOR, drawWorldControl, createWorldControl, createSpectator } from './worldcontrol.js';
 import { assetBinary, loadSuits } from './assets.js';
 
 const THEMES = {
@@ -345,7 +346,7 @@ function drawCasino(s) {
   const v = THREE.Vector3;
   // floor zone
   for (const inset of [0, 0.6]) {
-    const pts = [new v(-14 + inset, 0.02, -48 - inset), new v(14 - inset, 0.02, -48 - inset), new v(14 - inset, 0.02, -100 + inset), new v(-14 + inset, 0.02, -100 + inset)];
+    const pts = [new v(-14 + inset, 0.02, -48 - inset), new v(14 - inset, 0.02, -48 - inset), new v(14 - inset, 0.02, -108 + inset), new v(-14 + inset, 0.02, -108 + inset)];
     s.poly(s.accent, pts, true);
   }
   // Fortuna: round table with the twelve-armed star
@@ -395,6 +396,12 @@ function drawCasino(s) {
     s.object(null);
     pendant(s, cx, cz);
   }
+  // World Control, at the end of the floor: still on its way to the house
+  drawWorldControl(s);
+  s.object('worldcontrol', '#5b3218');
+  for (let k = 0; k < 4; k++) chair(s, WC.x, WC.z, k * Math.PI / 2, 7.4);
+  s.object(null);
+  pendant(s, WC.x, WC.z);
   // velvet ropes at the entrance to the floor
   for (const sd of [-1, 1]) {
     for (const x of [sd * 5, sd * 13]) { s.seg(s.main, new v(x, 0, -48), new v(x, 2.2, -48)); s.circle(s.main, x, 2.3, -48, 0.18, 10); }
@@ -539,6 +546,8 @@ export const OBJECTS = {
   fortuna: { label: 'Fortuna', hint: 'Take a seat' },
   ricochet: { label: 'Ricochet', hint: 'Take a seat' },
   frontier: { label: 'Frontier', hint: 'Take a seat' },
+  worldcontrol: { label: 'World Control', hint: 'Coming soon · by Ivo Herzl' },
+  spectator: { label: SPECTATOR.name, hint: SPECTATOR.hint },
   theater: { label: 'The Theater', hint: 'Dark tonight' },
   merchant: { label: 'Mr. Jeremiah Thistlewood', hint: 'Merchant of Bristol, in his cups' },
   keeper: { label: 'Miss Vivienne Sterling', hint: 'Keeper of the Coin · hear her out' },
@@ -606,7 +615,7 @@ export const STOP_IDS = ['garden', 'court', 'concierge', 'coins', 'casino', 'the
 // The long walk: what wakes up in colour while the camera rests in each room.
 const ROOMS = {
   garden: ['portico', 'skygarden'], court: ['fountain'], concierge: ['concierge'], coins: ['keeper', 'globe', 'coin'],
-  casino: ['fortuna', 'ricochet', 'frontier', 'merchant'], theater: ['theater'], gallery: ARTWORKS.map((a, i) => `art-${i}`).slice(0, 4),
+  casino: ['fortuna', 'ricochet', 'frontier', 'worldcontrol', 'spectator', 'merchant'], theater: ['theater'], gallery: ARTWORKS.map((a, i) => `art-${i}`).slice(0, 4),
   lobby: ['lifts', ...GUESTS.map((g, i) => `guest-${i}`)], reading: ['sofa', 'journals'],
 };
 
@@ -781,7 +790,10 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
     interior.add(g.mesh);
     paintables.push(Object.assign(new Paintable({ name: g.name, materials: [g.material], hit: g.mesh, center: new THREE.Vector3(), radius: 1 }), { zones: ['in'] }));
   }
-  const figures = [merchant, keeper, concierge, ...guests];
+  const spectator = createSpectator();
+  interior.add(spectator.mesh);
+  paintables.push(Object.assign(new Paintable({ name: 'spectator', materials: [spectator.material], hit: spectator.mesh, center: new THREE.Vector3(), radius: 1 }), { zones: ['in'] }));
+  const figures = [merchant, keeper, concierge, spectator, ...guests];
 
   // a picture on a wall or a cover on the rack: a flat painting that washes in when touched
   const picture = (canvasPromise, w, h, facing) => {
@@ -877,6 +889,12 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
   interior.add(zoetrope.group);
   paintables.find(p => p.name === 'ricochet').extraHits = [zoetrope.mesh];
 
+  // World Control: its carved tops wash in with the table, its globe is always gold
+  const worldControl = createWorldControl({ occluder: mats.occluder, fine: mats.fine });
+  for (const { mesh, material } of worldControl.painted) { interior.add(mesh); join('worldcontrol', material, mesh); }
+  interior.add(worldControl.group);
+  join('worldcontrol', null, worldControl.globe);
+
   let monument = null;
   bigChip(1.7).then(c => { monument = c; c.position.set(0, 11.6, 48); exterior.add(c); }).catch(() => {});
 
@@ -957,6 +975,10 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
   let riding = false;      // in the lift, or cutting between the room and the roof: not to be interrupted
   let veil = 0, veilTo = 0; // a fade to paper, for cuts
   let skyView = 'avenue', galleryView = 'west';
+  // a cut from the map ends whatever trip is running: every leg checks that it is still the current one
+  let trip = 0;
+  const CUT = Symbol('cut');
+  const still_ = t => { if (t !== trip) throw CUT; };
   const rest = {};         // a stop's resting pose when it is not its waypoint's (the gallery, turned round)
   const pointer = new THREE.Vector2(), look = new THREE.Vector2();
   addEventListener('pointermove', e => { pointer.set(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5); });
@@ -989,9 +1011,10 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
   const LIFT_LOW = 5.2, LIFT_HIGH = ROOF + 4.8;
   function rideY(from, to, secs) {
     return new Promise(resolve => {
-      const t0 = performance.now();
+      const t0 = performance.now(), mine = trip;
       fly = null;
       const step = () => {
+        if (mine !== trip) return resolve();
         const t = Math.min(1, (performance.now() - t0) / (secs * 1000)), e = t * t * (3 - 2 * t);
         free = cagePose(from + (to - from) * e);
         if (t < 1) requestAnimationFrame(step); else resolve();
@@ -1000,25 +1023,27 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
     });
   }
   async function liftUp() {
+    const t = trip;
     riding = true;
-    if (at !== 'lobby') await walk(route(at, 'lobby'));
-    await flyTo(cagePose(LIFT_LOW), 1.6);
+    if (at !== 'lobby') { await walk(route(at, 'lobby')); still_(t); }
+    await flyTo(cagePose(LIFT_LOW), 1.6); still_(t);
     override = 'lift';
-    await rideY(LIFT_LOW, LIFT_HIGH, 7.5);
-    await fade(1);
+    await rideY(LIFT_LOW, LIFT_HIGH, 7.5); still_(t);
+    await fade(1); still_(t);
     override = 'room'; free = { ...ROOM_POSE }; at = 'room';
-    await fade(0);
+    await fade(0); still_(t);
     riding = false;
   }
   async function liftDown() {
+    const t = trip;
     riding = true;
-    if (at === 'sky') await toRoom();
-    await fade(1);
+    if (at === 'sky') { await toRoom(); still_(t); }
+    await fade(1); still_(t);
     override = 'lift'; free = cagePose(LIFT_HIGH);
-    await fade(0);
-    await rideY(LIFT_HIGH, LIFT_LOW, 7.5);
+    await fade(0); still_(t);
+    await rideY(LIFT_HIGH, LIFT_LOW, 7.5); still_(t);
     override = null;
-    await flyTo(pose(WAY.lobby), 1.5);
+    await flyTo(pose(WAY.lobby), 1.5); still_(t);
     free = null; at = 'lobby';
     riding = false;
   }
@@ -1045,8 +1070,22 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
       };
     });
   }
-  async function toRoom() { const was = riding; riding = true; await flyTo(IN_FACE, 1.8); await glide([...IN, ROOM_POSE], 3.2, 'room'); riding = was; }
-  async function toSky() { const was = riding; riding = true; await glide([...OUT, SKY_POSES[skyView]], 4.4, 'sky'); riding = was; }
+  async function toRoom() { const was = riding, t = trip; riding = true; await flyTo(IN_FACE, 1.8); still_(t); await glide([...IN, ROOM_POSE], 3.2, 'room'); still_(t); riding = was; }
+  async function toSky() { const was = riding, t = trip; riding = true; await glide([...OUT, SKY_POSES[skyView]], 4.4, 'sky'); still_(t); riding = was; }
+
+  // straight there, no walk and no lift
+  function jumpToStop(i) {
+    const id = STOP_IDS[i];
+    if (!id) return;
+    trip++;
+    const waiting = [travel?.resolve, fly?.resolve];
+    travel = null; fly = null; veil = veilTo = 0; riding = false; busy = false;
+    if (id === 'room') { override = 'room'; free = { ...ROOM_POSE }; }
+    else if (id === 'sky') { override = 'up'; free = { ...SKY_POSES[skyView] }; }
+    else { override = null; free = null; }
+    at = id;
+    waiting.forEach(r => r?.());
+  }
 
   async function goToStop(i, dur) {
     const target = STOP_IDS[i];
@@ -1058,6 +1097,7 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
       return;
     }
     busy = true;
+    const t = trip;
     try {
       if (at === 'room' || at === 'sky') {
         if (target === 'room') await toRoom();
@@ -1069,7 +1109,9 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
       } else {
         await walk(route(travel?.to ?? at, target), dur);
       }
-    } finally { busy = false; }
+    } catch (err) {
+      if (err !== CUT) throw err;
+    } finally { if (t === trip) busy = false; }
   }
 
   function resize() {
@@ -1137,6 +1179,8 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
     face(merchant.mesh, Math.sin(time * 1.3) * 0.045);
     face(keeper.mesh, Math.sin(time * 0.9) * 0.012);
     face(concierge.mesh, Math.sin(time * 0.7) * 0.01);
+    face(spectator.mesh, Math.sin(time * 1.05) * 0.014);
+    worldControl.update(time);
     guests.forEach((g, i) => face(g.mesh, Math.sin(time * (0.8 + i * 0.17) + i) * 0.015));
     globeSpin.rotation.y = time * 0.12;
     coinPivot.rotation.y = time * 0.55;
@@ -1152,6 +1196,7 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
     get at() { return at; },
     get riding() { return riding; },
     goToStop,
+    jumpToStop,
     // up close to the globe or the coin on the desk
     flyToDesk: name => {
       const p = name === 'globe' ? GLOBE.pos : COIN.pos;
@@ -1168,6 +1213,12 @@ export async function createVenue(canvas, { night, wash, onHover = () => {}, onA
     },
     flyToRack: () => flyTo({ pos: V(56, 4.2, (RACK.zs[0] + RACK.zs[RACK.zs.length - 1]) / 2), tgt: V(RACK.x, RACK.y, (RACK.zs[0] + RACK.zs[RACK.zs.length - 1]) / 2) }, 1.5),
     sitDown: () => flyTo(SOFA_POSE, 1.8),
+    // up to the World Control table, leaving room for its card: beside it on a wide screen, below it on a tall one
+    flyToWorld: () => {
+      paintables.find(p => p.name === 'worldcontrol').keep();
+      const a = camera.aspect, d = a < 1 ? 11.5 / Math.max(0.42, a) : 22.5;
+      return flyTo({ pos: V(WC.x, 3.4 + d * 0.7, WC.z + d * 0.75), tgt: V(WC.x + (a < 1 ? 0 : 2.1), 3.2, WC.z + (a < 1 ? 5.2 : 0)) }, 1.8);
+    },
     fade,
     async returnToStop(i) {
       const id = STOP_IDS[i];

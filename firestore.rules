@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// The guest book (src/js/account.js). A guest writes two documents together, once:
+//   usernames/{name in lowercase} → { uid }
+//   users/{uid}                   → { username, createdAt }
+// Each rule checks the other document, so a name has one guest and a guest has one name.
+// Everything not listed here is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /usernames/{key} {
+      // anyone may ask whether a name is taken; nobody may list the names
+      allow get: if true;
+      allow create: if request.auth != null
+        && key.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username.lower() == key;
+    }
+
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username', 'createdAt'])
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[A-Za-z0-9_]{3,20}$')
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username.lower())).data.uid == uid;
+    }
+  }
+}

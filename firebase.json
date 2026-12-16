@@ -1,0 +1,19 @@
+{
+  "auth": {
+    "providers": { "emailPassword": true }
+  },
+  "firestore": {
+    "location": "eur3",
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      }
+    ]
+  }
+}

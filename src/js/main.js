@@ -8,6 +8,8 @@ import { openGlobe } from './coins/globe.js';
 import { openCoins } from './coins/gallery.js';
 import { openJournals, openArtwork } from './resort-views.js';
 import { GUESTS } from './guests.js';
+import { WC, SPECTATOR } from './worldcontrol.js';
+import { account } from './account.js';
 
 const TABLES = {
   fortuna: { open: openFortuna, min: MIN_STAKE, label: 'Fortuna', blurb: 'Twelve arms, three rings, two dice. Chips from 5.' },
@@ -78,6 +80,7 @@ function toast(text) {
 
 function activate(name) {
   tag.classList.remove('on');
+  if (seated) return;
   if (name.startsWith('art-')) { const i = +name.slice(4); stop === S.gallery ? visit('art', i) : go(S.gallery); return; }
   // the guests' conversations are still being written: for now, a gesture
   if (name.startsWith('guest-')) { stop === S.lobby ? toast(GUESTS[+name.slice(6)].line) : go(S.lobby); return; }
@@ -88,6 +91,8 @@ function activate(name) {
     case 'globe': stop === S.coins ? visit('globe') : go(S.coins); break;
     case 'coin': stop === S.coins ? visit('coins') : go(S.coins); break;
     case 'fortuna': case 'ricochet': case 'frontier': stop === S.casino ? sit(name) : go(S.casino); break;
+    case 'worldcontrol': stop === S.casino ? worldControl() : go(S.casino); break;
+    case 'spectator': stop === S.casino ? talk('spectator', 0) : go(S.casino); break;
     case 'theater': go(S.theater); break;
     case 'lifts': stop === S.lobby ? go(S.room) : go(S.lobby); break;
     case 'terrace': go(S.sky); break;
@@ -119,9 +124,41 @@ async function recite() {
 }
 function hush() { recital.classList.remove('on'); document.body.classList.remove('reciting'); }
 recital.addEventListener('click', e => {
-  if (e.target.closest('.recital-close')) hush();
+  if (e.target.closest('.recital-close, [data-floor]')) lookingAtWorld ? leaveWorld() : hush();
   if (e.target.closest('[data-encore]')) recite();
 });
+
+// World Control is not dealt yet: up close to the table, with a card that says so
+let lookingAtWorld = false;
+async function worldControl() {
+  if (seated || moving || stop !== S.casino) return;
+  seated = true;
+  hush();
+  talking = null; talkAt = -1;
+  tag.classList.remove('on');
+  document.body.classList.add('seated');
+  await venue.flyToWorld();
+  lookingAtWorld = true;
+  recital.innerHTML = `
+    <button class="link recital-close" aria-label="Close">Close</button>
+    <p class="kicker">World Control · by Ivo Herzl</p>
+    <h2>Coming soon to the casino.</h2>
+    <p class="about">A board game of billionaires, private armies and a world up for grabs. World Control was invented by Michael Lee Cregger in 1991 and published by Ivo Herzl in 2017. Ten years later, in 2027, it first appeared in the Casino Camino.</p>
+    <div class="recital-actions">
+      <a class="btn" href="${WC.site}" target="_blank" rel="noopener">Visit world-control.net ↗</a>
+      <button class="btn ghost" data-floor>Back to the floor</button>
+    </div>`;
+  recital.classList.remove('on'); void recital.offsetWidth;
+  recital.classList.add('on');
+  document.body.classList.add('reciting');
+}
+function leaveWorld() {
+  if (!lookingAtWorld) return;
+  lookingAtWorld = false;
+  hush();
+  stand(S.casino);
+}
+addEventListener('keydown', e => { if (e.key === 'Escape') leaveWorld(); });
 
 // ── people who speak only when spoken to: the stop card becomes their side of the conversation
 const VOICES = {
@@ -142,7 +179,7 @@ const VOICES = {
   concierge: {
     who: 'Monsieur Bellamy · Concierge', leave: '← Thank him',
     lines: [
-      { say: 'Good {greeting}, and welcome to the Casino Camino. Bellamy, at your service. Whatever you need, you need only ask.', aside: 'He bows, very slightly.' },
+      { say: 'Good {greeting}{guest}, and welcome to the Casino Camino. Bellamy, at your service. Whatever you need, you need only ask.', aside: 'He bows, very slightly.' },
       { say: 'Every game in this house was made for it, and is played nowhere else in the world. Fortuna, Ricochet, Frontier: one of a kind, each of them.' },
       { say: 'At the desk ahead, Miss Sterling keeps the house’s coins. There will only ever be a hundred thousand of them, so do let her tell you about them.' },
       { say: 'To your left, the gallery. To your right, the resort, the reading room and the lifts. Every corridor ends at the theater.', aside: 'He points each way with an open hand.' },
@@ -151,6 +188,12 @@ const VOICES = {
     end: '<button class="btn" data-go="3">To the coin desk</button><button class="btn ghost" data-talk="-1">My purse</button>',
   },
 };
+VOICES.spectator = {
+  who: `${SPECTATOR.name} · Spectator`, leave: '← Back away slowly',
+  lines: [{ say: SPECTATOR.line }],
+  end: '<button class="btn" data-world>Look at the table</button>',
+};
+const TALKS_AT = { keeper: S.coins, concierge: S.concierge, spectator: S.casino };
 const SHOW = { coins: 'Show me the coins', globe: 'Show me the globe' };
 let talking = null, talkAt = -1;
 function talk(who, i) { talking = i < 0 ? null : who; talkAt = i; renderCard(); }
@@ -158,15 +201,15 @@ function conversation() {
   const v = VOICES[talking], line = v.lines[talkAt], last = talkAt === v.lines.length - 1;
   return `
     <p class="kicker">${v.who}</p>
-    <blockquote class="says">“${line.say.replace('{greeting}', greeting())}”</blockquote>
+    <blockquote class="says">“${line.say.replace('{greeting}', greeting()).replace('{guest}', guest())}”</blockquote>
     ${line.aside ? `<p class="aside">${line.aside}</p>` : ''}
     <div class="talk-nav">
-      <span class="talk-count">${talkAt + 1} / ${v.lines.length}</span>
+      ${v.lines.length > 1 ? `<span class="talk-count">${talkAt + 1} / ${v.lines.length}</span>` : '<span></span>'}
       ${talkAt > 0 ? `<button class="link" data-talk="${talkAt - 1}">← Back</button>` : `<button class="link" data-talk="-1">${v.leave}</button>`}
     </div>
     <div class="actions wrap">
       ${last
-        ? `${v.end}<button class="btn ghost" data-talk="0">From the top</button>`
+        ? `${v.end}${v.lines.length > 1 ? '<button class="btn ghost" data-talk="0">From the top</button>' : ''}`
         : `<button class="btn" data-talk="${talkAt + 1}">Go on</button>${line.show ? `<button class="btn ghost" data-visit="${line.show}">${SHOW[line.show]}</button>` : ''}`}
     </div>`;
 }
@@ -185,7 +228,7 @@ const STOPS = [
     label: 'Court',
     render: () => `
       <p class="kicker">The Fountain Court</p>
-      <h1>Welcome, traveller.</h1>
+      <h1>Welcome, ${account.name || 'traveller'}.</h1>
       <p>Three doors open from the court: the gallery to the left, the casino ahead, the resort to the right. Every corridor ends at the theater.</p>
       <div class="actions wrap"><button class="btn ghost" data-go="${S.gallery}">Gallery</button><button class="btn" data-go="${S.concierge}">Casino</button><button class="btn ghost" data-go="${S.lobby}">Resort</button></div>`,
   },
@@ -199,7 +242,7 @@ const STOPS = [
       }).join('');
       return `
         <p class="kicker">The Concierge</p>
-        <h1>Good ${greeting()}.</h1>
+        <h1>Good ${greeting()}${guest()}.</h1>
         <div class="purse-big"><span>${purse.balance}</span><small>chips in your purse</small></div>
         <p>${broke
           ? `The tables are closed to you until dawn, in ${fmtIn(nextDawn() - Date.now())}. The gallery, the resort and the theater stay open.`
@@ -229,6 +272,10 @@ const STOPS = [
           <div><h3>${t.label}</h3><p>${t.blurb}</p></div>
           ${purse.balance < t.min ? '<span class="muted">Opens at dawn</span>' : `<button class="btn" data-sit="${key}">Take a seat</button>`}
         </li>`).join('')}
+        <li class="soon">
+          <div><h3>World Control</h3><p>By Ivo Herzl. Coming soon to the casino.</p></div>
+          <button class="btn ghost" data-world>Have a look</button>
+        </li>
       </ul>`,
   },
   {
@@ -285,6 +332,10 @@ const STOPS = [
   },
 ];
 
+// a guest who has signed the book is greeted by name
+function guest() { return account.name ? `, ${account.name}` : ''; }
+account.subscribe(() => { if (stop === S.court || stop === S.concierge) renderCard(); });
+
 function greeting() {
   const h = new Date().getHours();
   return h < 5 ? 'evening' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
@@ -312,7 +363,7 @@ plan.innerHTML = `
   </div>`;
 const planToggle = plan.querySelector('.plan-toggle');
 planToggle.addEventListener('click', () => { const open = plan.classList.toggle('open'); planToggle.setAttribute('aria-expanded', open); });
-plan.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.room')) { e.preventDefault(); go(+e.target.dataset.go); } });
+plan.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.room')) { e.preventDefault(); goFromMap(+e.target.dataset.go); } });
 
 let stop = 0, moving = false, seated = false, wing = 'centre';
 
@@ -321,7 +372,7 @@ function markPlan(i) {
   plan.querySelector('.plan-here').textContent = STOPS[i].label;
 }
 function renderCard() {
-  card.innerHTML = talking && ((talking === 'keeper' && stop === S.coins) || (talking === 'concierge' && stop === S.concierge)) ? conversation() : STOPS[stop].render();
+  card.innerHTML = talking && TALKS_AT[talking] === stop ? conversation() : STOPS[stop].render();
   document.body.classList.toggle('at-arrival', stop === S.garden);
   markPlan(stop);
 }
@@ -343,6 +394,24 @@ async function go(i) {
   renderCard();
   card.classList.remove('away');
   moving = false;
+}
+// from the map: next door is still a walk, anywhere further is a cut
+const NEXT_DOOR = [[S.garden, S.court], [S.court, S.concierge], [S.court, S.gallery], [S.court, S.lobby], [S.concierge, S.coins], [S.coins, S.casino], [S.casino, S.theater], [S.gallery, S.theater], [S.lobby, S.reading], [S.reading, S.theater], [S.room, S.sky]];
+function goFromMap(i) {
+  if (seated || touring || i < 0 || i >= STOPS.length) return;
+  const settled = !moving && !venue.riding;
+  if (settled && i === stop) { plan.classList.remove('open'); return; }
+  if (settled && NEXT_DOOR.some(p => p.includes(i) && p.includes(stop))) { go(i); return; }
+  stop = i;
+  if (WING_OF[i]) wing = WING_OF[i];
+  talking = null; talkAt = -1;
+  moving = false;
+  plan.classList.remove('open');
+  hush();
+  hint.classList.add('away');
+  venue.jumpToStop(i);
+  renderCard();
+  card.classList.remove('away');
 }
 function step(dir) {
   const seq = SEQ[wing], k = seq.indexOf(stop);
@@ -377,11 +446,12 @@ addEventListener('keydown', e => {
 
 document.addEventListener('click', e => {
   const goBtn = e.target.closest('[data-go]');
-  if (goBtn) go(+goBtn.dataset.go);
+  if (goBtn) (goBtn.closest('.promenade') ? goFromMap : go)(+goBtn.dataset.go);
   const seat = e.target.closest('[data-sit]');
   if (seat) sit(seat.dataset.sit);
   const t = e.target.closest('[data-talk]');
-  if (t) talk(stop === S.concierge ? 'concierge' : 'keeper', +t.dataset.talk);
+  if (t) talk(Object.keys(TALKS_AT).find(k => TALKS_AT[k] === stop), +t.dataset.talk);
+  if (e.target.closest('[data-world]')) worldControl();
   const v = e.target.closest('[data-visit]');
   if (v) visit(v.dataset.visit, +(v.dataset.i ?? 0));
   if (e.target.closest('[data-rest]')) rest();
