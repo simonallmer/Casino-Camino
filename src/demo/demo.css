@@ -1,5 +1,5 @@
-/* ── demo build only: 5 minutes of play per day (injected by build.py --demo) */
-.demo-timer {
+/* ── demo build only: the Arcade badge and its sheet (injected by build.py --demo) */
+.demo-badge {
   position: fixed; z-index: 40; left: 24px; bottom: 24px;
   display: inline-flex; align-items: center; gap: 10px; height: 34px; padding: 0 14px;
   background: var(--card); border: 1px solid var(--rule); border-radius: 999px; cursor: pointer;
@@ -7,9 +7,8 @@
   color: var(--ink); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   transition: border-color .2s;
 }
-.demo-timer:hover { border-color: var(--gold); }
-.demo-timer b { font-weight: 500; color: var(--gold); letter-spacing: 0.26em; font-size: 10.5px; }
-.demo-timer.low span { color: var(--down); }
+.demo-badge:hover { border-color: var(--gold); }
+.demo-badge b { font-weight: 500; color: var(--gold); letter-spacing: 0.26em; font-size: 10.5px; }
 
 .demo-sheet {
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
@@ -18,7 +17,6 @@
   opacity: 0; pointer-events: none; transition: opacity .35s;
 }
 .demo-sheet.on { opacity: 1; pointer-events: auto; }
-.demo-sheet.ended { background: color-mix(in srgb, var(--paper) 94%, transparent); }
 .demo-card {
   width: min(440px, 100%); padding: 34px 34px 28px; text-align: center;
   background: var(--card); border: 1px solid var(--rule);
@@ -39,12 +37,12 @@
 .demo-quiet:hover { color: var(--ink); }
 
 @media (max-width: 760px) {
-  .demo-timer { left: 16px; bottom: auto; top: 58px; height: 30px; padding: 0 12px; }
+  .demo-badge { left: 16px; bottom: auto; top: 58px; height: 30px; padding: 0 12px; }
 }
 /* at a table on a phone: a slim pill above the table's title, clear of the seats */
 @media (max-width: 760px), (max-height: 520px) {
-  body.seated .demo-timer { left: 50%; top: 5px; bottom: auto; transform: translateX(-50%); height: 22px; padding: 0 10px; gap: 7px; font-size: 10.5px; }
-  body.seated .demo-timer b { font-size: 9px; }
+  body.seated .demo-badge { left: 50%; top: 5px; bottom: auto; transform: translateX(-50%); height: 22px; padding: 0 10px; gap: 7px; font-size: 10.5px; }
+  body.seated .demo-badge b { font-size: 9px; }
   body.seated .tbl { padding-top: 32px; }
 }
 @media (max-width: 760px) {
